@@ -1,0 +1,275 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function getUserData() {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return exists(userPath) ? get(userPath).data : null;
+    }
+
+    function hasRole(role) {
+      let data = getUserData();
+      return isAuthenticated() && data != null && data.role == role;
+    }
+
+    function isAdmin() {
+      // Default admin bootstrap
+      return isAuthenticated() && (
+        (request.auth.token.get('email', '') == "admin@steriflow.com") || 
+        hasRole('Admin')
+      );
+    }
+
+    function isManager() { return hasRole('Manager'); }
+    function isIncharge() { return hasRole('Incharge'); }
+    function isStaff() { return hasRole('Staff'); }
+
+    function isOT() { return hasRole('OT'); }
+
+    function hasAnyRole(roles) {
+      let data = getUserData();
+      return isAuthenticated() && ((data != null && data.role in roles) || isAdmin());
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // ===============================================================
+    // Validation Functions
+    // ===============================================================
+    function isValidUser(data) {
+      let cssdRoles = ['Admin', 'Manager', 'Incharge', 'Staff'];
+      let depts = [
+        'Operation Theatre (OT)',
+        'Emergency Department (Casualty)',
+        'Intensive Care Unit (ICU)',
+        'Neonatal ICU (NICU)',
+        'Pediatric ICU (PICU)',
+        'Labor Room / Delivery Room',
+        'Obstetrics & Gynecology (OBG)',
+        'General Ward (Male/Female)',
+        'Private Wards / Rooms',
+        'Orthopedics',
+        'Cardiology',
+        'Neurology / Neurosurgery',
+        'Urology',
+        'ENT (Ear, Nose, Throat)',
+        'Ophthalmology',
+        'Dermatology',
+        'Oncology',
+        'Gastroenterology',
+        'Endoscopy Unit',
+        'Radiology / Interventional Radiology',
+        'Dialysis Unit',
+        'Blood Bank',
+        'Pathology / Laboratory',
+        'Dental Department',
+        'Physiotherapy',
+        'Minor Procedure Rooms',
+        'Dressing Rooms / Injection Rooms',
+        'Ambulance Services',
+        'Nursing Stations',
+        'Infection Control Department'
+      ];
+      return data.keys().hasAll(['uid', 'name', 'email', 'employee_id', 'role', 'created_at', 'is_active']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.email is string && data.email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$") &&
+             data.employee_id is string && data.employee_id.size() > 0 && data.employee_id.size() < 50 &&
+             (data.role in cssdRoles || data.role in depts) &&
+             data.is_active is bool;
+    }
+
+    function isValidItem(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'quantity', 'status', 'created_by', 'created_at', 'is_active']) &&
+             data.name is string && data.name.size() > 0 &&
+             data.category in ['Single Instrument', 'Linen', 'Dressing Material', 'Implant'] &&
+             data.quantity is number &&
+             data.is_active is bool;
+    }
+
+    function isValidSet(data) {
+      return data.keys().hasAll(['id', 'set_name', 'category', 'items', 'created_by', 'created_at', 'is_active']) &&
+             data.set_name is string && data.set_name.size() > 0 &&
+             data.category is string &&
+             data.items is list &&
+             data.is_active is bool;
+    }
+
+    function isValidDepartmentRequest(data) {
+      return data.keys().hasAll(['id', 'item_id', 'item_name', 'is_set', 'quantity', 'surgery_type', 'doctor_name', 'requested_by', 'requested_by_name', 'priority', 'status', 'timestamp']) &&
+             data.item_id is string && data.item_name is string &&
+             data.is_set is bool &&
+             data.quantity is number && data.quantity > 0 &&
+             data.surgery_type is string && data.surgery_type.size() < 200 &&
+             data.doctor_name is string && data.doctor_name.size() < 100 &&
+             data.requested_by is string && data.requested_by_name is string &&
+             data.priority in ['Normal', 'Urgent'] &&
+             data.status in ['Pending', 'Approved', 'Dispatched', 'Sent to CSSD', 'Completed', 'Rejected', 'Received', 'Washing', 'Assembling', 'Packaging', 'Sterilizing', 'Ready', 'Issued', 'Accepted', 'Used'] &&
+             data.timestamp is string;
+    }
+
+    function isValidIncomingItem(data) {
+      return data.keys().hasAll(['request_id', 'set_name', 'is_set', 'department', 'sent_by', 'sent_by_name', 'timestamp', 'status', 'items']) &&
+             data.request_id is string && data.set_name is string &&
+             data.is_set is bool &&
+             data.department is string &&
+             data.sent_by is string && data.sent_by_name is string &&
+             data.timestamp is string &&
+             data.status in ['Pending', 'Received', 'Rejected'] &&
+             data.items is list;
+    }
+
+    function isValidReturnLog(data) {
+      return data.keys().hasAll(['id', 'request_id', 'item_id', 'item_name', 'condition', 'notes', 'reported_by', 'reported_by_name', 'timestamp']) &&
+             data.request_id is string && data.item_id is string && data.item_name is string &&
+             data.condition in ['Normal', 'Damaged', 'Missing', 'Rejected'] &&
+             data.notes is string && data.notes.size() <= 1000 &&
+             data.reported_by is string && data.reported_by_name is string &&
+             data.timestamp is string;
+    }
+
+    function isValidCSSDItem(data) {
+      return data.keys().hasAll(['name', 'department', 'status', 'sterilizedDate', 'expiryDate']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 200 &&
+             data.department in ['OT', 'ICU', 'Ward', 'Emergency'] &&
+             data.status in ['Sterile', 'Expired', 'In Process', 'Used', 'Ready'] &&
+             data.sterilizedDate is string &&
+             data.expiryDate is string;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['id', 'category', 'set_name', 'is_set', 'items', 'department', 'requested_by', 'requested_by_name', 'status', 'timestamp']) &&
+             data.id is string && data.category is string && data.set_name is string &&
+             data.is_set is bool && data.items is list &&
+             data.department is string && data.requested_by is string &&
+             data.requested_by_name is string &&
+             data.status in ['Pending', 'Received', 'Rejected', 'Washing', 'Assembling', 'Packaging', 'Sterilizing', 'Ready', 'Issued', 'Dispatched', 'Accepted', 'Used'] &&
+             data.timestamp is string;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /transactions/{transactionId} {
+      allow read: if isAuthenticated();
+      
+      allow create: if isAuthenticated() && isValidTransaction(request.resource.data) && request.resource.data.requested_by == request.auth.uid;
+      
+      allow update: if isAuthenticated() && 
+                    (hasAnyRole(['Admin', 'Manager', 'Incharge', 'Staff']) || request.auth.uid == resource.data.requested_by) &&
+                    request.resource.data.id == resource.data.id &&
+                    request.resource.data.requested_by == resource.data.requested_by;
+                    
+      allow delete: if isAdmin();
+    }
+
+    match /employee_emails/{employeeId} {
+      allow read: if true;
+      allow write: if hasAnyRole(['Admin', 'Manager', 'Incharge']);
+    }
+
+    match /users/{userId} {
+      // Users can read their own profile, Admins/Managers/Incharges can read all
+      allow read: if isOwner(userId) || hasAnyRole(['Admin', 'Manager', 'Incharge']);
+      
+      // Admins, Managers, and Incharges can create/update users
+      allow create: if hasAnyRole(['Admin', 'Manager', 'Incharge']) && isValidUser(request.resource.data) && request.resource.data.uid == userId;
+      allow update: if hasAnyRole(['Admin', 'Manager', 'Incharge']) && isValidUser(request.resource.data) && request.resource.data.uid == resource.data.uid && request.resource.data.employee_id == resource.data.employee_id && request.resource.data.email == resource.data.email;
+      allow delete: if false; // Soft delete only
+    }
+
+    match /items/{itemId} {
+      // All authenticated users can read items
+      allow read: if isAuthenticated();
+      
+      // All roles can create items
+      allow create: if isAuthenticated() && isValidItem(request.resource.data);
+      
+      // All roles can update items (status changes)
+      allow update: if isAuthenticated() && isValidItem(request.resource.data) && 
+                    request.resource.data.id == resource.data.id &&
+                    request.resource.data.created_by == resource.data.created_by &&
+                    request.resource.data.created_at == resource.data.created_at;
+                    
+      // Only Admins can delete items
+      allow delete: if isAdmin();
+    }
+
+    match /sets/{setId} {
+      // All authenticated users can read sets
+      allow read: if isAuthenticated();
+      
+      // Admin, Manager, Incharge can create/update sets
+      allow create: if hasAnyRole(['Admin', 'Manager', 'Incharge']) && isValidSet(request.resource.data);
+      allow update: if hasAnyRole(['Admin', 'Manager', 'Incharge']) && isValidSet(request.resource.data) &&
+                    request.resource.data.id == resource.data.id &&
+                    request.resource.data.created_by == resource.data.created_by &&
+                    request.resource.data.created_at == resource.data.created_at;
+                    
+      // Only Admins can delete sets
+      allow delete: if isAdmin();
+    }
+
+    match /logs/{logId} {
+      // Admins, Managers, and Incharge can read logs
+      allow read: if hasAnyRole(['Admin', 'Manager', 'Incharge']);
+      
+      // Any authenticated user can create logs for their actions
+      allow create: if isAuthenticated() && 
+                    request.resource.data.keys().hasAll(['action', 'user_uid', 'user_name', 'timestamp']) &&
+                    request.resource.data.action is string && request.resource.data.action.size() < 500 &&
+                    request.resource.data.user_uid == request.auth.uid;
+      
+      allow update, delete: if false; // Logs are immutable
+    }
+    
+    match /department_requests/{requestId} {
+      allow read: if isAuthenticated();
+      
+      allow create: if isAuthenticated() && isValidDepartmentRequest(request.resource.data) && request.resource.data.requested_by == request.auth.uid;
+      
+      allow update: if isAuthenticated() && isValidDepartmentRequest(request.resource.data) &&
+                    request.resource.data.id == resource.data.id &&
+                    request.resource.data.item_id == resource.data.item_id &&
+                    request.resource.data.requested_by == resource.data.requested_by;
+                    
+      allow delete: if isAdmin();
+    }
+
+    match /incoming_items/{itemId} {
+      allow read: if isAuthenticated();
+      
+      allow create: if isAuthenticated() && isValidIncomingItem(request.resource.data) && request.resource.data.sent_by == request.auth.uid;
+      
+      allow update: if hasAnyRole(['Admin', 'Manager', 'Incharge', 'Staff']) &&
+                    request.resource.data.request_id == resource.data.request_id &&
+                    request.resource.data.sent_by == resource.data.sent_by;
+                    
+      allow delete: if isAdmin();
+    }
+
+    match /return_logs/{logId} {
+      allow read: if isAuthenticated();
+      
+      allow create: if isAuthenticated() && isValidReturnLog(request.resource.data) && request.resource.data.reported_by == request.auth.uid;
+      
+      allow update, delete: if false; // Return logs are immutable
+    }
+
+    match /cssd_items/{itemId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated() && isValidCSSDItem(request.resource.data);
+      allow delete: if hasAnyRole(['Admin', 'Manager', 'Incharge']);
+    }
+  }
+}

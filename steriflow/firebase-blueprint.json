@@ -1,0 +1,108 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A staff member of the CSSD.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "employee_id": { "type": "string" },
+        "role": { "type": "string", "enum": ["Admin", "Manager", "Incharge", "Staff"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "is_active": { "type": "boolean" }
+      },
+      "required": ["uid", "name", "email", "employee_id", "role", "created_at", "is_active"]
+    },
+    "Item": {
+      "title": "Item",
+      "description": "A sterile item, set, or material.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string", "enum": ["Instrument Set", "Single Instrument", "Linen", "Implant", "Dressing Material"] },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "enum": ["sets", "pieces", "packs"] },
+        "status": { "type": "string", "enum": ["Dirty", "Cleaning", "Packed", "Sterilized", "Ready", "Dispatched", "Returned"] },
+        "expiry_date": { "type": "string", "format": "date-time" },
+        "sterilized_date": { "type": "string", "format": "date-time" },
+        "created_by": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "status": { "type": "string" },
+              "updated_by_name": { "type": "string" },
+              "updated_by_uid": { "type": "string" },
+              "timestamp": { "type": "string", "format": "date-time" }
+            }
+          }
+        },
+        "is_active": { "type": "boolean" },
+        "qr_id": { "type": "string" },
+        "set_id": { "type": "string" }
+      },
+      "required": ["id", "name", "type", "quantity", "unit", "status", "created_by", "created_at", "history", "is_active", "qr_id"]
+    },
+    "Set": {
+      "title": "Set",
+      "description": "A collection of items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "set_name": { "type": "string" },
+        "description": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "item_name": { "type": "string" },
+              "quantity": { "type": "number" },
+              "unit": { "type": "string" }
+            }
+          }
+        },
+        "created_by": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "is_active": { "type": "boolean" }
+      },
+      "required": ["id", "set_name", "items", "created_by", "created_at", "is_active"]
+    },
+    "Log": {
+      "title": "Log",
+      "description": "Action log",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "user_uid": { "type": "string" },
+        "user_name": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "user_uid", "user_name", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Staff users"
+    },
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/Item" },
+      "description": "Sterile items and materials"
+    },
+    "/sets/{setId}": {
+      "schema": { "$ref": "#/entities/Set" },
+      "description": "Item sets"
+    },
+    "/logs/{logId}": {
+      "schema": { "$ref": "#/entities/Log" },
+      "description": "System activity logs"
+    }
+  }
+}

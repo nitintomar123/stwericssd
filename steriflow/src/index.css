@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@theme {
+  --color-medical-blue: #0056b3;
+  --color-soft-grey: #F8F9FA;
+  --color-medical-success: #28A745;
+  --color-medical-danger: #DC3545;
+  --color-medical-warning: #FFC107;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --animate-spin-slow: spin 3s linear infinite;
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-soft-grey text-gray-900;
+  }
+}
+
+@layer components {
+  .medical-table {
+    @apply w-full border-collapse bg-white rounded-lg overflow-hidden shadow-sm;
+  }
+  
+  .medical-table thead {
+    @apply bg-medical-blue text-white sticky top-0 z-10;
+  }
+  
+  .medical-table th {
+    @apply px-4 py-3 text-left text-sm font-semibold uppercase tracking-wider;
+  }
+  
+  .medical-table td {
+    @apply px-4 py-3 text-sm border-b border-gray-100;
+  }
+  
+  .medical-table tbody tr:nth-child(even) {
+    @apply bg-gray-50/50;
+  }
+  
+  .medical-table tbody tr:hover {
+    @apply bg-blue-50/30 transition-colors;
+  }
+}

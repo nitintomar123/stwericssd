@@ -1,0 +1,7 @@
+{
+  "name": "SteriFlow",
+  "description": "Central Sterile Services Department (CSSD) management system for large hospitals.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
